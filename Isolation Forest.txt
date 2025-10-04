@@ -1,0 +1,44 @@
+import pandas as pd
+from sklearn.ensemble import IsolationForest  # 正确导入 IsolationForest
+
+# 指定您的Excel文件路径
+file_path = r'F:\\大论文\\数据\\重力、磁力数据\\使用\\5万研究区重力数据.xlsx'
+
+# 使用Pandas读取Excel文件
+df = pd.read_excel(file_path)
+
+# 显示DataFrame的前几行数据以确认加载成功
+print("Data loaded successfully:")
+print(df.head())
+
+# 选择需要分析的列，这里我们假设您的Excel文件中有'bg'（重力异常值）和'std'（标准差）这两列
+# 如果列名不同，请替换成您Excel中实际的列名
+X = df[['bg', 'std']].values
+
+# 初始化孤立森林模型
+iso_forest = IsolationForest(n_estimators=100, max_samples='auto', contamination=float(0.05), random_state=42)
+
+# 拟合模型
+iso_forest.fit(X)
+
+# 预测异常值，-1表示异常，1表示正常
+pred = iso_forest.predict(X)
+
+# 将预测结果添加到DataFrame中
+df['anomaly'] = pred
+
+# 查看异常值检测结果
+print("\nAnomaly detection results:")
+print(df[df['anomaly'] == -1])  # 打印出被标记为异常的数据行
+
+# 筛选出正常数据，即anomaly列为1的数据
+normal_data = df[df['anomaly'] == 1]
+
+# 打印出不包含异常值的表格
+print("\nData without anomalies:")
+print(normal_data)
+
+# 保存去除异常值后的结果到新的Excel文件
+output_path = r'F:\\大论文\\数据\\机器学习\\12.4_without_anomalies.xlsx'
+normal_data.to_excel(output_path, index=False)
+print(f"Processed data without anomalies saved to {output_path}")
