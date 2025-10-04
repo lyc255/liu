@@ -1,0 +1,107 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib import rcParams
+from scipy.stats import ks_2samp, skew, kurtosis
+from pykrige.ok import OrdinaryKriging
+
+# 设置字体
+rcParams['font.sans-serif'] = ['SimHei', 'Arial']
+rcParams['axes.unicode_minus'] = False
+
+# 读取数据
+df_original = pd.read_csv('F:\\大论文\\数据\\机器学习\\12.4_without_anomalies.csv')  # 原始数据
+bg_original = df_original["bg"].dropna()  # 提取布格重力异常值
+
+# 获取数据点坐标
+points = df_original[['x', 'y']].values
+values = bg_original.values
+
+# 设置网格点
+grid_x = np.linspace(points[:, 0].min(), points[:, 0].max(), 300)
+grid_y = np.linspace(points[:, 1].min(), points[:, 1].max(), 300)
+
+# 克里金插值
+ok_kriging = OrdinaryKriging(
+    points[:, 0], points[:, 1], values,
+    variogram_model='spherical',  # 采用球状变异模型
+    nlags=10,  # 控制平滑程度
+    verbose=False, enable_plotting=False
+)
+
+# 计算克里金插值结果
+grid_z_kriging, _ = ok_kriging.execute('grid', grid_x, grid_y)
+
+# 在原始数据点位置计算插值值
+grid_z_kriging_values, _ = ok_kriging.execute('points', points[:, 0], points[:, 1])
+
+# 计算插值误差
+error_kriging = grid_z_kriging_values - values
+
+# 计算统计特征
+stats_summary = pd.DataFrame({
+    "统计指标": ["均值", "方差", "偏度", "峰度"],
+    "原始数据": [
+        bg_original.mean(),
+        bg_original.var(),
+        skew(bg_original),
+        kurtosis(bg_original)
+    ],
+    "克里金插值后": [
+        grid_z_kriging_values.mean(),
+        grid_z_kriging_values.var(),
+        skew(grid_z_kriging_values),
+        kurtosis(grid_z_kriging_values)
+    ]
+})
+
+# 显示统计特征
+print("插值前后数据的统计特征:")
+print(stats_summary)
+
+# 计算插值误差统计特征
+error_stats = pd.DataFrame({
+    "统计指标": ["均值", "方差", "最大误差", "最小误差"],
+    "插值误差": [
+        error_kriging.mean(),
+        error_kriging.var(),
+        error_kriging.max(),
+        error_kriging.min()
+    ]
+})
+
+# 显示误差统计特征
+print("插值误差统计表:")
+print(error_stats)
+
+# **打印完整精度的误差均值，检查是否真的接近 0**
+print(f"误差均值（完整精度）: {error_kriging.mean():.10f}")
+
+### **绘制原始数据 vs 克里金插值数据的分布对比** ###
+plt.figure(figsize=(12, 6))
+
+# 原始数据：蓝色，带黑色边框
+sns.histplot(bg_original, bins=50, kde=True, label="原始数据", color="blue", alpha=0.4, edgecolor="black")
+
+# 克里金插值数据：红色，带黑色边框
+sns.histplot(grid_z_kriging_values, bins=50, kde=True, label="克里金插值", color="red", alpha=0.4, edgecolor="black")
+
+plt.legend()
+plt.xlabel("布格重力异常值 (bg)")
+plt.ylabel("频数/密度")
+plt.title("布格重力异常分布对比（原始 vs 克里金插值）")
+plt.show()
+
+### **绘制误差分布图（直方图 + KDE）** ###
+plt.figure(figsize=(12, 6))
+sns.histplot(error_kriging, bins=50, kde=True, label="克里金插值误差", color="purple", alpha=0.6, edgecolor="black")
+
+# 添加均值线
+plt.axvline(error_kriging.mean(), color='red', linestyle='dashed', linewidth=2, label=f"均值: {error_kriging.mean():.3f}")
+
+plt.legend()
+plt.xlabel("插值误差（插值值 - 原始值）")
+plt.ylabel("频数")
+plt.title("克里金插值误差分布")
+plt.show()
